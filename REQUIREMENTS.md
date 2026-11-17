@@ -17,6 +17,13 @@ so the next plug can be converted the same way.
   defaults; with a baked SSID the plug would never fall back to its own AP after a move. Keeping
   credentials in settings preserves the recovery path (6 short presses or 40 s hold ->
   `tasmota_XXXXXX-NNNN` AP -> 192.168.4.1).
+- **Lab environment rule (2026-11-17, `sertac_lab_environment`):** these plugs are listed in
+  `/media/KINGDATA/DREJO-PROJECTS/drejocloud-oraclecloud/sertac-ev-inventory.md` (row
+  "tasmota-3 to tasmota-13"). Wi-Fi names and password come only from `/etc/secrets`
+  (`ST_EV_WIFI_SSID_24`, `ST_EV_WIFI_PWD`, `ST_EV_WIFI_PWD_NEXT`); the old
+  `STEW-24-WIFI-PWD` key in `/etc/environment` is retired. Tasmota has two slots (`SSId1/2`);
+  the onboarding script fills slot 2 with the next password when one is pending, and later
+  password changes go through `drejocloud-oraclecloud/scripts/relay_wifi_migrate.py`.
 - Naming / addressing: Pi-hole v5 on `khadas` (192.168.1.25) hands out static leases from
   `/etc/dnsmasq.d/04-pihole-static-dhcp.conf`; rule `tasmota-N = 192.168.1.(150+N)`.
   Shell aliases `tasmotaN-on` / `tasmotaN-off` live in `~/.bashrc` and curl `http://tasmota-N.lan/cm`.
@@ -62,12 +69,16 @@ Add `-e AUTO_CONTINUE_ON_PARTIAL_BACKUP=y` when a backup is known to be impossib
 ## 4. Onboarding (no phone needed)
 
 `scripts/onboard_tasmota_plug.sh <tasmota_ap_ssid> <name> <lan_ip>` joins the plug's open
-Tasmota AP from `wlp8s0`, sends one `Backlog` (`Module 49; DeviceName; FriendlyName1; Hostname;
-SSID1 STEW-24; Password1`) to 192.168.4.1, waits for the plug on the LAN, verifies `Status 0`,
-and deletes the temporary NetworkManager profile. The Wi-Fi password is read from
-`/etc/environment` (`STEW-24-WIFI-PWD="..."`) and is never printed. The plug joins the LAN
-6-9 s after the Backlog. Before running it: add the Pi-hole `dhcp-host` line and
-`pihole restartdns` (keep backups OUT of `/etc/dnsmasq.d/`, dnsmasq reads every file there).
+Tasmota AP from `wlp8s0`, sends one `Backlog` by **HTTP POST** to 192.168.4.1 (`Module 49;
+DeviceName; FriendlyName1; Hostname; SSId1; Password1`, plus `SSId2; Password2` when
+`ST_EV_WIFI_PWD_NEXT` is set), waits for the plug on the LAN, verifies `Status 0` (including the
+two SSID slots), and deletes the temporary NetworkManager profile. Secrets are read from the
+environment or `/etc/secrets` and never printed; `DRY_RUN=1` shows the masked Backlog only.
+Tasmota 9.2.0 accepts POST form data on `/cm` (verified on five plugs on 2026-11-17). The plug
+joins the LAN 6-9 s after the Backlog. Before running it: add the Pi-hole `dhcp-host` line
+(address plan `tasmota-N = .150+N`, with a dated comment) and `pihole restartdns` (keep backups
+OUT of `/etc/dnsmasq.d/`, dnsmasq reads every file there). Recovery when the network is lost:
+6 short presses or a 40 s hold opens the `tasmota_XXXXXX-NNNN` AP at 192.168.4.1.
 
 ## 5. Result (2026-10-24)
 
